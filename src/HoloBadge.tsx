@@ -55,6 +55,10 @@ void main() {
   // soft metallic contour lines along the plasma field
   col += pow(1.0 - abs(sin(v * 4.0)), 12.0) * 0.35;
 
+  // saturation boost, same luma weights as CSS saturate(1.3) but without a per-frame filter pass
+  col = clamp(col, 0.0, 1.0);
+  col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 1.3);
+
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -67,20 +71,20 @@ const CSS = `
   position: relative; height: 100%;
   transform: rotateY(var(--rx)) rotateX(var(--ry)) scale(var(--s, 1));
   transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
-  filter: drop-shadow(0 10px 18px rgb(0 0 0 / 0.45));
   will-change: transform;
 }
 .pf-card[data-active] { --s: 1.06; }
-.pf-card[data-active] .pf-tilt {
-  transition-duration: 0.12s;
+.pf-card[data-active] .pf-tilt { transition-duration: 0.12s; }
+.pf-img, .pf-layer { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Shadow on the static image, not the wrapper: wrapping the animated canvas would re-blur every frame. */
+.pf-img { object-fit: contain; user-select: none; filter: drop-shadow(0 10px 18px rgb(0 0 0 / 0.45)); }
+.pf-card[data-active] .pf-img {
   filter: drop-shadow(0 18px 28px rgb(0 0 0 / 0.55)) drop-shadow(0 0 18px rgb(140 120 255 / 0.35));
 }
-.pf-img, .pf-layer { position: absolute; inset: 0; width: 100%; height: 100%; }
-.pf-img { object-fit: contain; user-select: none; }
 /* Each layer is clipped to the badge's alpha and blends with the image below.
    Mask + blend live on each layer, not a wrapper: a wrapper would isolate the blending. */
 .pf-layer { mask: var(--mask) center / contain no-repeat; opacity: 0; transition: opacity 0.6s; pointer-events: none; }
-.pf-plasma { mix-blend-mode: color-dodge; filter: saturate(1.3); }
+.pf-plasma { mix-blend-mode: color-dodge; }
 .pf-glare { background: radial-gradient(circle at var(--mx) var(--my), rgb(255 255 255 / 0.85), transparent 55%); mix-blend-mode: overlay; }
 .pf-card[data-active] .pf-plasma { opacity: var(--pf-intensity, 0.65); }
 .pf-card[data-active] .pf-glare { opacity: 1; }
@@ -170,9 +174,14 @@ export function HoloBadge({
       stopAt = Infinity;
       if (!raf) {
         const dpr = Math.min(devicePixelRatio, DPR_CAP);
-        cv.width = r.width * dpr;
-        cv.height = r.height * dpr;
-        g?.gl.viewport(0, 0, cv.width, cv.height);
+        const w = Math.round(r.width * dpr);
+        const h = Math.round(r.height * dpr);
+        if (cv.width !== w || cv.height !== h) {
+          // assigning width/height reallocates the drawing buffer, so only do it when the size changed
+          cv.width = w;
+          cv.height = h;
+          g?.gl.viewport(0, 0, w, h);
+        }
         Object.assign(sp, ptr); // start where the pointer enters, no sweep from last position
         last = performance.now();
         raf = requestAnimationFrame(frame);
