@@ -5,6 +5,8 @@ Point it at any transparent badge (certifications, achievements, stickers) and i
 tilts toward the pointer, runs a 90s demoscene sine plasma recoloured as rainbow
 foil, and adds a glare spot, all clipped to the badge's own shape.
 
+**[Live demo](https://mdourmouch.github.io/plasma-foil/)**
+
 ## Install
 
 ```bash

@@ -20,7 +20,7 @@ export default function Page() {
   return (
     <main style={{ display: "flex", flexWrap: "wrap", gap: 40, justifyContent: "center", padding: 48, maxWidth: 1200 }}>
       {badges.map(([file, alt]) => (
-        <HoloBadge key={file} src={`/badges/${file}.png`} alt={alt} size={180} />
+        <HoloBadge key={file} src={`${process.env.BASE_PATH}/badges/${file}.png`} alt={alt} size={180} />
       ))}
     </main>
   );
