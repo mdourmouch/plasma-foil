@@ -1,4 +1,4 @@
-import HoloBadge from "@/components/HoloBadge";
+import { HoloBadge } from "@/src/HoloBadge";
 
 // Official AWS Certification badges (Credly), self-hosted: CSS masks need same-origin images.
 const badges = [

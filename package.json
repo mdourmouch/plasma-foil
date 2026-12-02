@@ -1,17 +1,41 @@
 {
   "name": "plasma-foil",
-  "private": true,
+  "version": "0.1.0",
+  "description": "Holographic plasma hover effect for badge images (React)",
+  "license": "MIT",
+  "keywords": [
+    "react",
+    "holographic",
+    "plasma",
+    "badge",
+    "webgl",
+    "hover-effect"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/HoloBadge.d.ts",
+      "default": "./dist/HoloBadge.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "build:lib": "tsc -p tsconfig.lib.json",
+    "prepublishOnly": "npm run build:lib"
   },
-  "dependencies": {
-    "next": "^16.4.6",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+  "peerDependencies": {
+    "react": ">=19"
   },
   "devDependencies": {
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "typescript": "^7.0.2"

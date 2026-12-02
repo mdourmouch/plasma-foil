@@ -1,13 +1,26 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import s from "./HoloBadge.module.css";
+import type { CSSProperties } from "react";
 
-// Tuning knobs.
-const SPEED = 0.6; // plasma drift per second while hovered
+export type HoloBadgeProps = {
+  /** Badge image URL. Transparent PNG/SVG; must be same-origin or served with CORS headers (CSS mask). */
+  src: string;
+  alt: string;
+  /** Width; number = px. Badge is square. Default 240. */
+  size?: number | string;
+  /** Max tilt in degrees. Default 14. */
+  tilt?: number;
+  /** Plasma layer opacity while hovered, 0..1. Default 0.65. */
+  intensity?: number;
+  /** Plasma drift per second while hovered. Default 0.6. */
+  speed?: number;
+  /** How fast plasma + glare catch up with the pointer (1/s); lower = lazier. Default 4. */
+  follow?: number;
+  className?: string;
+};
+
 const SCRUB = 8; // extra plasma time per unit of pointer travel (badge widths)
-const TILT = 14; // max tilt in degrees
-const FOLLOW = 4; // how fast plasma + glare catch up with the pointer (1/s); lower = lazier
 const DPR_CAP = 1.5; // canvas resolution cap, plasma is soft anyway
 
 // Classic demoscene sine plasma, recoloured as a holographic foil.
@@ -47,6 +60,33 @@ void main() {
 
 const VERT = `attribute vec2 a; void main() { gl_Position = vec4(a, 0.0, 1.0); }`;
 
+// Plain CSS, injected once per page by React 19 (<style href precedence> is deduped and hoisted).
+const CSS = `
+.pf-card { --mx: 50%; --my: 50%; --rx: 0deg; --ry: 0deg; aspect-ratio: 1; perspective: 700px; }
+.pf-tilt {
+  position: relative; height: 100%;
+  transform: rotateY(var(--rx)) rotateX(var(--ry)) scale(var(--s, 1));
+  transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+  filter: drop-shadow(0 10px 18px rgb(0 0 0 / 0.45));
+  will-change: transform;
+}
+.pf-card[data-active] { --s: 1.06; }
+.pf-card[data-active] .pf-tilt {
+  transition-duration: 0.12s;
+  filter: drop-shadow(0 18px 28px rgb(0 0 0 / 0.55)) drop-shadow(0 0 18px rgb(140 120 255 / 0.35));
+}
+.pf-img, .pf-layer { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pf-img { object-fit: contain; user-select: none; }
+/* Each layer is clipped to the badge's alpha and blends with the image below.
+   Mask + blend live on each layer, not a wrapper: a wrapper would isolate the blending. */
+.pf-layer { mask: var(--mask) center / contain no-repeat; opacity: 0; transition: opacity 0.6s; pointer-events: none; }
+.pf-plasma { mix-blend-mode: color-dodge; filter: saturate(1.3); }
+.pf-glare { background: radial-gradient(circle at var(--mx) var(--my), rgb(255 255 255 / 0.85), transparent 55%); mix-blend-mode: overlay; }
+.pf-card[data-active] .pf-plasma { opacity: var(--pf-intensity, 0.65); }
+.pf-card[data-active] .pf-glare { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .pf-tilt { transform: none !important; } }
+`;
+
 function initGL(cv: HTMLCanvasElement) {
   const gl = cv.getContext("webgl", { alpha: false, antialias: false });
   if (!gl) return null;
@@ -71,9 +111,20 @@ function initGL(cv: HTMLCanvasElement) {
   return { gl, uRes: u("uRes"), uTime: u("uTime"), uPtr: u("uPtr") };
 }
 
-export default function HoloBadge({ src, alt, size = 240 }: { src: string; alt: string; size?: number }) {
+export function HoloBadge({
+  src,
+  alt,
+  size = 240,
+  tilt = 14,
+  intensity = 0.65,
+  speed = 0.6,
+  follow = 4,
+  className,
+}: HoloBadgeProps) {
   const card = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const opts = useRef({ tilt, speed, follow });
+  opts.current = { tilt, speed, follow }; // read live by the loop, so prop changes don't re-init WebGL
 
   useEffect(() => {
     const el = card.current!;
@@ -91,12 +142,12 @@ export default function HoloBadge({ src, alt, size = 240 }: { src: string; alt: 
     const frame = (now: number) => {
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
-      const k = 1 - Math.exp(-dt * FOLLOW); // frame-rate independent easing
+      const k = 1 - Math.exp(-dt * opts.current.follow); // frame-rate independent easing
       const dx = (ptr.x - sp.x) * k;
       const dy = (ptr.y - sp.y) * k;
       sp.x += dx;
       sp.y += dy;
-      t += (still ? 0 : dt * SPEED) + Math.hypot(dx, dy) * SCRUB;
+      t += (still ? 0 : dt * opts.current.speed) + Math.hypot(dx, dy) * SCRUB;
       el.style.setProperty("--mx", `${sp.x * 100}%`);
       el.style.setProperty("--my", `${sp.y * 100}%`);
       if (g) {
@@ -110,10 +161,11 @@ export default function HoloBadge({ src, alt, size = 240 }: { src: string; alt: 
 
     const move = (e: PointerEvent) => {
       const r = el.getBoundingClientRect();
+      const max = opts.current.tilt;
       ptr.x = Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1);
       ptr.y = Math.min(Math.max((e.clientY - r.top) / r.height, 0), 1);
-      el.style.setProperty("--rx", `${(ptr.x - 0.5) * 2 * TILT}deg`);
-      el.style.setProperty("--ry", `${(0.5 - ptr.y) * 2 * TILT}deg`);
+      el.style.setProperty("--rx", `${(ptr.x - 0.5) * 2 * max}deg`);
+      el.style.setProperty("--ry", `${(0.5 - ptr.y) * 2 * max}deg`);
       el.dataset.active = "";
       stopAt = Infinity;
       if (!raf) {
@@ -144,11 +196,18 @@ export default function HoloBadge({ src, alt, size = 240 }: { src: string; alt: 
   }, []);
 
   return (
-    <div ref={card} className={s.card} style={{ width: size }}>
-      <div className={s.tilt} style={{ "--mask": `url("${src}")` } as React.CSSProperties}>
-        <img className={s.img} src={src} alt={alt} draggable={false} />
-        <canvas ref={canvas} className={`${s.layer} ${s.plasma}`} aria-hidden />
-        <div className={`${s.layer} ${s.glare}`} aria-hidden />
+    <div
+      ref={card}
+      className={className ? `pf-card ${className}` : "pf-card"}
+      style={{ width: size, "--pf-intensity": intensity } as CSSProperties}
+    >
+      <style href="plasma-foil" precedence="default">
+        {CSS}
+      </style>
+      <div className="pf-tilt" style={{ "--mask": `url("${src.replace(/"/g, "%22")}")` } as CSSProperties}>
+        <img className="pf-img" src={src} alt={alt} draggable={false} />
+        <canvas ref={canvas} className="pf-layer pf-plasma" aria-hidden />
+        <div className="pf-layer pf-glare" aria-hidden />
       </div>
     </div>
   );
